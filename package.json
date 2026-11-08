@@ -1,0 +1,67 @@
+{
+  "name": "verse-finder",
+  "productName": "Verse Finder",
+  "version": "1.0.0",
+  "description": "Find and project Bible verses (KJV) on a second screen. Works offline.",
+  "main": "main/main.js",
+  "author": "Verse Finder",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "npm test && electron-builder --publish never",
+    "dist:mac": "npm test && electron-builder --mac --publish never",
+    "dist:win": "npm test && electron-builder --win --publish never"
+  },
+  "build": {
+    "appId": "com.versefinder.app",
+    "productName": "Verse Finder",
+    "files": [
+      "main/**",
+      "src/**",
+      "data/**",
+      "package.json"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "dmg": {
+      "title": "Verse Finder"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Verse Finder"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.2.3",
+    "electron-builder": "^26.18.0"
+  }
+}

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:">
+<title>Verse Finder</title>
+<link rel="stylesheet" href="shared/fonts.css">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="shared/slide.css">
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Verse Finder</h1>
+    <span class="tr">King James Version</span>
+    <div class="actions">
+      <span class="scr" id="screenInfo" title="Present opens the verse full screen on the second screen">Checking screens…</span>
+      <button class="btn primary" id="presentBtn">Present</button>
+    </div>
+  </header>
+
+  <div class="search">
+    <input id="q" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type a verse, like jn 3 16" aria-label="Find a verse or search words">
+    <div class="status" id="status"></div>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div class="work">
+    <div class="list" id="list"><div class="loading">Loading the Bible…</div></div>
+    <aside class="side">
+      <div class="screen"><span class="live" id="liveTag">On screen</span><div class="slide" id="preview"></div></div>
+      <div class="controls">
+        <button class="btn" id="prevBtn" title="Previous verse">Previous</button>
+        <button class="btn primary" id="showBtn" title="Enter">Show</button>
+        <button class="btn" id="nextBtn" title="Next verse">Next</button>
+        <button class="btn" id="blankBtn" title="B">Blank</button>
+      </div>
+      <div class="looks">Background
+        <button class="sw" data-look="night" aria-label="Night blue"></button>
+        <button class="sw" data-look="black" aria-label="Black"></button>
+        <button class="sw" data-look="paper" aria-label="Paper"></button>
+      </div>
+      <div class="hint2">While presenting, clicking a verse puts it up straight away. Shift-click a second verse to show a range.</div>
+      <div class="hint2" id="globalHint"></div>
+    </aside>
+  </div>
+</div>
+
+<div class="stage" id="stage" hidden>
+  <div class="slide" id="stageSlide"></div>
+  <div class="qbar" id="qbar" hidden><input id="qin" autocomplete="off" spellcheck="false" aria-label="Go to verse"><span id="qhint"></span></div>
+  <div class="shelp" id="shelp">Arrows move by verse.  Shift + arrows change chapter.  Type a verse number to jump.  B blanks.  Esc exits.</div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="shared/bible.js"></script>
+<script src="shared/slide.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
