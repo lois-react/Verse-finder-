@@ -6,6 +6,7 @@ A church projection app for Mac and Windows: Bible verses in seven versions, son
 
 - **Bible**: type a reference or search words (below). Pick the version at the top left.
 - **Songs**: save songs once (title and words), then put them up verse by verse. Leave an empty line between verses; a first line like `Chorus` or `Verse 2` names the part without projecting it. Two public-domain hymns are included as examples.
+  - **Getting the words:** in the song editor, type the title and click **search the web** or **open SongSelect**, copy the words and paste them in. If the church has a CCLI licence, download songs from SongSelect (Lyrics .txt or .usr) and use **Import**; several files at once is fine. Title, writers and the CCLI song number come in automatically. Most modern worship songs are copyrighted: project them under the church's CCLI licence.
 - **Slides**: anything else, such as a welcome message, announcements or the list of names for testimonies. An empty line starts a new slide.
 - **Notes**: type notes during the service and click ☆ to highlight the preacher's key points. Verses and songs you put on screen are added automatically. **Copy notes** gives a tidy summary to paste into WhatsApp or email; **Save as file** saves it as a text file.
 

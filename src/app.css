@@ -145,7 +145,7 @@ kbd{ font:600 12px Figtree, sans-serif; border:1px solid var(--line); border-bot
 .dialog label{ font-size:13px; font-weight:600; color:var(--muted); display:flex; flex-direction:column; gap:6px; }
 .dialog label.check{ flex-direction:row; font-weight:500; }
 .dialog input[type=text], .dialog textarea{ font:inherit; font-size:16px; font-weight:400; color:var(--ink); background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
-.dialog textarea{ min-height:min(46vh,420px); font-family:Literata, Georgia, serif; line-height:1.5; resize:vertical; }
+.dialog textarea{ min-height:min(30vh,300px); font-family:Literata, Georgia, serif; line-height:1.5; resize:vertical; }
 .dialog .help{ font-weight:400; }
 .dialog .row2{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
 .dialog .grow{ flex:1; }
@@ -172,3 +172,5 @@ kbd{ font:600 12px Figtree, sans-serif; border:1px solid var(--line); border-bot
 select.tr{ font:inherit; font-size:13px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:3px 10px; max-width:100%; cursor:pointer; }
 
 .keys kbd{ justify-self:start; align-self:start; }
+.dialog .find{ font-size:14px; color:var(--muted); background:var(--bg); border-radius:8px; padding:8px 12px; }
+.dialog .find a{ color:var(--accent); font-weight:600; }

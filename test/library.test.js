@@ -66,3 +66,51 @@ test('notes summary lists key points, scriptures and songs', () => {
   assert.match(text, /NOTES\n10:05  ★ God loves everyone\n10:05  Read John 3 this week/);
   assert.match(L.summaryText({ date: t, entries: [] }), /No notes yet/);
 });
+
+test('SongSelect lyrics text file', () => {
+  const txt = `﻿Amazing Grace
+
+Verse 1
+Amazing grace how sweet the sound
+That saved a wretch like me
+
+Chorus
+Praise the Lord
+
+CCLI Song # 22025
+John Newton | John P. Rees
+Public Domain
+For use solely with the SongSelect® Terms of Use. All rights reserved. www.ccli.com
+CCLI License # 123456\r\n`;
+  const s = L.parseSongSelectText(txt);
+  assert.equal(s.title, 'Amazing Grace');
+  assert.equal(s.credit, 'John Newton, John P. Rees · CCLI Song # 22025');
+  const secs = L.parseSections(s.words);
+  assert.deepEqual(secs.map(x => x.label), ['Verse 1', 'Chorus']);
+  assert.equal(secs[1].text, 'Praise the Lord');
+  assert.ok(!/CCLI|License/.test(s.words), 'footer is not projected');
+  assert.throws(() => L.parseSongSelectText('Title only\n'), /No words/);
+});
+
+test('SongSelect .usr file', () => {
+  const usr = `[File]
+Type=SongSelect Import File
+Version=3.0
+[S A22025]
+Title=Amazing Grace
+Author=John Newton | John P. Rees
+Copyright=Public Domain
+Admin=
+Keys=G
+Fields=Verse 1/tChorus
+Words=Amazing grace how sweet the sound/nThat saved a wretch like me/tPraise the Lord/nPraise Him
+`;
+  const s = L.parseUsr(usr);
+  assert.equal(s.title, 'Amazing Grace');
+  assert.equal(s.credit, 'John Newton, John P. Rees · CCLI Song # 22025');
+  const secs = L.parseSections(s.words);
+  assert.deepEqual(secs.map(x => x.label), ['Verse 1', 'Chorus']);
+  assert.equal(secs[1].text, 'Praise the Lord\nPraise Him');
+  assert.equal(L.importFile('song.USR', usr)[0].title, 'Amazing Grace');
+  assert.throws(() => L.importFile('song.doc', 'x'), /SongSelect/);
+});

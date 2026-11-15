@@ -103,10 +103,65 @@
         kind: it.kind === 'slides' ? 'slides' : 'song',
         title: it.title.slice(0, 200),
         credit: typeof it.credit === 'string' ? it.credit.slice(0, 200) : '',
+        copyright: typeof it.copyright === 'string' ? it.copyright.slice(0, 300) : '',
         words: it.words.slice(0, 20000),
         showTitle: typeof it.showTitle === 'boolean' ? it.showTitle : it.kind !== 'slides',
         updated: typeof it.updated === 'number' ? it.updated : Date.now(),
       }));
+  }
+
+  // ---------- SongSelect (CCLI) files ----------
+  // Churches with a CCLI licence download songs from SongSelect as .txt (lyrics) or .usr files.
+  function songFromParts(title, words, authors, ccli, copyright) {
+    const credit = [authors, ccli ? `CCLI Song # ${ccli}` : ''].filter(Boolean).join(' · ');
+    return { id: newId(), kind: 'song', title: title.slice(0, 200), credit: credit.slice(0, 200), copyright: (copyright || '').slice(0, 300), words: words.slice(0, 20000), showTitle: true, updated: Date.now() };
+  }
+
+  // SongSelect "Lyrics" text download: title, blank line, labelled sections, then a footer that
+  // starts with "CCLI Song #", followed by writers, copyright and terms.
+  function parseSongSelectText(text) {
+    const lines = String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
+    let i = 0;
+    while (i < lines.length && !lines[i].trim()) i++;
+    const title = (lines[i] || '').trim();
+    if (!title) throw new Error('That file has no song title.');
+    const foot = lines.findIndex((l, k) => k > i && /^\s*CCLI Song\s*#/i.test(l));
+    const body = lines.slice(i + 1, foot < 0 ? lines.length : foot).join('\n').trim();
+    if (!body) throw new Error(`No words found for ${title}.`);
+    let ccli = '', authors = '', copyright = '';
+    if (foot >= 0) {
+      ccli = (lines[foot].match(/#\s*(\d+)/) || [])[1] || '';
+      const rest = lines.slice(foot + 1).map(l => l.trim()).filter(Boolean);
+      const c = rest.findIndex(l => /^(©|\(c\)|copyright)/i.test(l));
+      authors = (c > 0 ? rest.slice(0, c) : rest.slice(0, 1)).join(' ').split('|').map(a => a.trim()).filter(Boolean).join(', ');
+      if (/^(for use solely|ccli licen[cs]e)/i.test(authors)) authors = '';
+      copyright = c >= 0 ? rest[c] : '';
+    }
+    return songFromParts(title, body, authors, ccli, copyright);
+  }
+
+  // SongSelect .usr file: INI style. Fields= names the parts, Words= holds them;
+  // "/t" separates parts and "/n" separates lines.
+  function parseUsr(text) {
+    const get = key => { const m = String(text).match(new RegExp('^' + key + '=(.*)$', 'mi')); return m ? m[1].trim() : ''; };
+    const title = get('Title');
+    const wordsRaw = get('Words');
+    if (!title || !wordsRaw) throw new Error('That is not a SongSelect song file.');
+    const fields = get('Fields').split('/t');
+    const parts = wordsRaw.split('/t').map(p => p.split('/n').map(l => l.trim()).join('\n').trim());
+    const words = parts.map((p, k) => (fields[k] ? `${fields[k].trim()}\n${p}` : p)).filter(p => p.trim()).join('\n\n');
+    const ccli = (String(text).match(/^\[S A?(\d+)\]/mi) || [])[1] || '';
+    const authors = get('Author').split('|').map(a => a.trim()).filter(Boolean).join(', ');
+    return songFromParts(title, words, authors, ccli, get('Copyright').replace(/\|/g, ', '));
+  }
+
+  // Any file the Import button accepts: Verse Finder export (.json), SongSelect .usr or .txt.
+  function importFile(name, text) {
+    const n = String(name).toLowerCase();
+    if (n.endsWith('.json')) return importItems(text);
+    if (n.endsWith('.usr')) return [parseUsr(text)];
+    if (n.endsWith('.txt')) return [parseSongSelectText(text)];
+    throw new Error(`${name}: use a Verse Finder .json file or a SongSelect .txt or .usr file.`);
   }
 
   // Merge imported items: same id or same title+kind replaces, everything else is added.
@@ -197,5 +252,5 @@ Testimonies
     ];
   }
 
-  return { newId, parseSections, sectionLabel, searchItems, firstLine, dayKey, timeOf, longDate, summaryText, importItems, mergeItems, sampleItems };
+  return { newId, parseSongSelectText, parseUsr, importFile, parseSections, sectionLabel, searchItems, firstLine, dayKey, timeOf, longDate, summaryText, importItems, mergeItems, sampleItems };
 });

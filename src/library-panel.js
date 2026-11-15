@@ -24,9 +24,9 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
     <div class="status" id="${kind}-status"></div>
     <div class="libbar">
       <button class="btn primary" type="button" data-act="new">${words.New}</button>
-      <button class="btn" type="button" data-act="import" title="Add songs and slides from a Verse Finder file">Import</button>
+      <button class="btn" type="button" data-act="import" title="${kind === 'song' ? 'Add songs from SongSelect (.txt or .usr) or a Verse Finder file' : 'Add slides from a Verse Finder file'}">Import</button>
       ${host.canSaveFile ? '<button class="btn" type="button" data-act="export" title="Save every song and slide set to a file, to copy to another computer">Export all</button>' : ''}
-      <input type="file" accept=".json,application/json" hidden>
+      <input type="file" accept=".json,.txt,.usr,application/json,text/plain" multiple hidden>
     </div>`;
   const input = top.querySelector('.bigq');
   const statusEl = top.querySelector('.status');
@@ -172,18 +172,23 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
     } catch (e) { host.toast('Could not save the file.'); }
   }
 
+  // Verse Finder exports (.json) and SongSelect downloads (.txt lyrics or .usr), several at once.
   fileIn.addEventListener('change', async () => {
-    const f = fileIn.files && fileIn.files[0]; fileIn.value = '';
-    if (!f) return;
-    try {
-      const incoming = L.importItems(await f.text());
-      if (!incoming.length) { host.toast('That file has no songs or slides in it.'); return; }
+    const files = Array.from(fileIn.files || []); fileIn.value = '';
+    if (!files.length) return;
+    const incoming = [], problems = [];
+    for (const f of files) {
+      try { incoming.push(...L.importFile(f.name, await f.text())); }
+      catch (e) { problems.push(e.message); }
+    }
+    if (incoming.length) {
       const { items: merged, added, replaced } = L.mergeItems(items(), incoming);
       host.library.items = merged;
       host.saveLibrary();
       host.refreshAll();
-      host.toast(`Added ${added}, updated ${replaced}.`);
-    } catch (e) { host.toast(e.message); }
+      if (incoming.length === 1 && files.length === 1) { const it = merged.find(x => x.kind === incoming[0].kind && x.title.toLowerCase() === incoming[0].title.toLowerCase()); if (it && it.kind === kind) openItem(it.id); }
+      host.toast(`Added ${added}, updated ${replaced}.${problems.length ? ' Skipped: ' + problems.join(' ') : ''}`);
+    } else host.toast(problems.join(' ') || 'Nothing to import in that file.');
   });
 
   render('top');
@@ -204,6 +209,15 @@ window.createEditor = function createEditor() {
   const count = $('edCount'), err = $('edErr'), del = $('edDelete');
   let cur = null, armed = false, lastFocus = null;
 
+  // "Find the words online": opens a web search (or SongSelect) for the title in the browser.
+  const findWrap = $('edFind'), webLink = $('edWeb'), ssLink = $('edSongSelect');
+  function updateLinks() {
+    const t = title.value.trim();
+    webLink.href = 'https://www.google.com/search?q=' + encodeURIComponent((t || 'hymn') + ' lyrics');
+    ssLink.href = 'https://songselect.ccli.com/search/results?search=' + encodeURIComponent(t);
+  }
+  title.addEventListener('input', updateLinks);
+
   function updateCount() {
     const n = L.parseSections(wordsEl.value).length;
     count.textContent = n ? `${n} slide${n === 1 ? '' : 's'}` : '';
@@ -215,6 +229,7 @@ window.createEditor = function createEditor() {
     $('edHead').textContent = o.item ? `Edit ${o.item.title}` : isSong ? 'New song' : 'New slides';
     title.placeholder = isSong ? 'Amazing Grace' : 'Testimonies';
     $('edCreditWrap').hidden = !isSong;
+    findWrap.hidden = !isSong;
     $('edHelp').textContent = isSong
       ? 'Leave an empty line between verses. Each part becomes one slide. A first line like Chorus or Verse 2 names the part without showing it on screen.'
       : 'Leave an empty line where a new slide should start. For a list of names, put one name on each line.';
@@ -225,7 +240,7 @@ window.createEditor = function createEditor() {
     show.checked = o.item ? !!o.item.showTitle : isSong;
     err.textContent = '';
     del.hidden = !o.item; del.classList.remove('arm'); del.textContent = 'Delete';
-    updateCount();
+    updateCount(); updateLinks();
     root.hidden = false;
     (o.item ? wordsEl : title).focus();
   }
