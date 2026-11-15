@@ -6,6 +6,7 @@
 .fitbox{ width:86%; text-align:center; }
 .sc{ font-family:Literata, Georgia, serif; font-weight:500; line-height:1.38; text-wrap:balance; }
 .sc sup{ font-family:Figtree, sans-serif; font-size:.45em; font-weight:700; opacity:.6; margin:0 .2em 0 .35em; vertical-align:.8em; }
+.sc.lyric{ white-space:pre-line; line-height:1.32; }
 .rf{ font-family:Figtree, sans-serif; font-weight:600; font-size:.48em; margin-top:1.1em; opacity:.78; letter-spacing:.01em; }
 .rf span{ font-weight:500; opacity:.7; margin-left:.35em; }
 .slide[data-blank="1"] .fitbox{ visibility:hidden; }

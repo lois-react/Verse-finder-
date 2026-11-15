@@ -1,6 +1,35 @@
 # Verse Finder
 
-A desktop Bible verse projector (King James Version) for Mac and Windows. Works fully offline: the Bible text and fonts ship inside the app.
+A church projection app for Mac and Windows: Bible verses in seven versions, songs and hymns, slides for announcements and testimonies, a running-order queue, and service notes. Works fully offline: the Bible texts and fonts ship inside the app.
+
+## Tabs
+
+- **Bible**: type a reference or search words (below). Pick the version at the top left.
+- **Songs**: save songs once (title and words), then put them up verse by verse. Leave an empty line between verses; a first line like `Chorus` or `Verse 2` names the part without projecting it. Two public-domain hymns are included as examples.
+- **Slides**: anything else, such as a welcome message, announcements or the list of names for testimonies. An empty line starts a new slide.
+- **Notes**: type notes during the service and click ☆ to highlight the preacher's key points. Verses and songs you put on screen are added automatically. **Copy notes** gives a tidy summary to paste into WhatsApp or email; **Save as file** saves it as a text file.
+
+**Queue** (right side): before or during the service, pick a verse, song or slide and click **+ Queue** (or press Q). Click an item in the queue to send it live, then use the arrows as usual. Reorder with ↑ ↓.
+
+Songs, slides, notes and the queue are saved on the computer automatically. **Export all** (Songs or Slides tab) saves every song and slide set to one file; **Import** on another computer adds them there.
+
+## Bible versions
+
+All seven are in the public domain, so the church may project them freely:
+
+| Version | Notes |
+| --- | --- |
+| King James Version (KJV) | 1769 text |
+| Berean Standard Bible (BSB) | Modern English; placed in the public domain in 2023 |
+| New Heart English Bible (NHEB) | Modern English |
+| American Standard Version (ASV) | 1901 |
+| Bible in Basic English (BBE) | Very simple English |
+| Young's Literal Translation (YLT) | Word-for-word |
+| Darby Bible | 1889 |
+
+Every version uses the KJV's verse numbering, so `jn 3 16` is the same verse in all of them. A few modern versions leave out some verses (for example Acts 8:37); the slide then says so. Texts come from [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases) and are converted with `scripts/convert-bible.js`.
+
+Versions such as the NIV, NKJV, ESV, NLT and Amplified are owned by publishers and cannot be included without their permission.
 
 ## Using it
 
@@ -25,7 +54,7 @@ While presenting:
 | B | Blank the screen (press again to bring it back) |
 | Esc | Stop presenting |
 
-Three backgrounds: night blue, black and paper.
+Three backgrounds: night blue, black and paper. Songs and slides use the same keys; while one is on screen, typing a number jumps to that slide.
 
 ### Two screens
 
@@ -78,16 +107,20 @@ npm run dist:win   # build the .exe (on Windows; on Mac/Linux it needs Wine)
 ### Layout
 
 ```
-data/kjv.json          Bible text: [[book, [[verse, …] chapter, …]], …]
+data/*.json            Bible texts (kjv, bsb, nheb, asv, bbe, ylt, darby): [[book, [[verse, …] chapter, …]], …]
 main/main.js           Electron main: loads the Bible once, windows, displays, global shortcuts, menu
 main/preload.js        Safe bridge between the windows and the main process
 src/index.html, app.*  Operator window (search, list, preview, controls)
+src/library-panel.js   Songs and Slides tabs, and the song editor
+src/notes-panel.js     Notes tab
 src/projector.*        Projector window (just the slide)
 src/shared/bible.js    Reference parser, word search, verse/chapter stepping (also used by the tests)
+src/shared/library.js  Splitting words into slides, song search, notes summary (also used by the tests)
 src/shared/slide.*     Slide drawing and text fitting, shared by preview, projector and full-screen mode
 src/fonts/             Figtree and Literata (SIL Open Font License)
-test/parser.test.js    Parser and search tests
+test/*.test.js         Parser, versions, songs and notes tests
+scripts/convert-bible.js  Converts a downloaded Bible into the app's format
 build/icon.png         App icon
 ```
 
-The main process reads `data/kjv.json` once at launch and keeps it in memory. The operator window gets it once at startup and builds the search index then, so searches never reload anything.
+The main process reads `data/kjv.json` once at launch (other versions the first time they are picked) and keeps them in memory. The operator window builds each version's search index once, so searches never reload anything. Songs, slides, notes and the queue are JSON files in the app's data folder (Mac: `~/Library/Application Support/Verse Finder`, Windows: `%APPDATA%\Verse Finder`).

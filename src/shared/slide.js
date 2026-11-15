@@ -1,6 +1,8 @@
 /*
  * Verse Finder – draws a slide into an element and sizes the text to fill it.
- * data = { ref: 'John 3:16', verses: [[16, 'For God so loved…']] } or null.
+ * data = { ref: 'John 3:16', verses: [[16, 'For God so loved…']] }   (Bible)
+ *      | { text: 'Amazing grace…\nThat saved…', footer: 'Amazing Grace' }   (songs and slides)
+ *      | null.
  * Text is inserted with textContent, never as HTML.
  */
 (function (root) {
@@ -20,6 +22,15 @@
     }
     const box = document.createElement('div'); box.className = 'fitbox';
     const sc = document.createElement('div'); sc.className = 'sc';
+    if (typeof data.text === 'string') {
+      sc.classList.add('lyric');
+      sc.textContent = data.text;
+      box.appendChild(sc);
+      if (data.footer) { const f = document.createElement('div'); f.className = 'rf'; f.textContent = data.footer; box.appendChild(f); }
+      el.appendChild(box);
+      fit(el);
+      return;
+    }
     const many = data.verses.length > 1;
     data.verses.forEach(([n, text], i) => {
       if (i) sc.appendChild(document.createTextNode(' '));
@@ -28,7 +39,7 @@
     });
     const rf = document.createElement('div'); rf.className = 'rf';
     rf.textContent = data.ref;
-    const tr = document.createElement('span'); tr.textContent = 'KJV'; rf.appendChild(tr);
+    const tr = document.createElement('span'); tr.textContent = data.tr || 'KJV'; rf.appendChild(tr);
     box.appendChild(sc); box.appendChild(rf); el.appendChild(box);
     fit(el);
   }

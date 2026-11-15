@@ -34,7 +34,10 @@
 
   const MAX_RESULTS = 150;
 
-  function createBible(BIBLE) {
+  // BIBLE: [[bookName, [[verse, ...], ...]], ...]. Other versions use the KJV's book names and
+  // verse numbering; a verse the version leaves out is "".  opts.short labels slides ("BSB").
+  function createBible(BIBLE, opts) {
+    const SHORT = (opts && opts.short) || 'KJV';
     const NAMES = BIBLE.map(b => b[0]);
     const bookIdx = {};
     NAMES.forEach((n, i) => { bookIdx[norm(n)] = i; });
@@ -99,21 +102,22 @@
       const out = [];
       for (let i = 0; i < FLAT.length && out.length < MAX_RESULTS; i++) {
         const t = FLAT[i];
-        if (terms.every(w => t.includes(w))) { const [b, c, v] = FLATREF[i]; out.push({ b, c, v1: v, v2: v }); }
+        if (t && terms.every(w => t.includes(w))) { const [b, c, v] = FLATREF[i]; out.push({ b, c, v1: v, v2: v }); }
       }
       return out;
     }
 
     const label = r => `${NAMES[r.b]} ${r.c}:${r.v1}${r.v2 > r.v1 ? '–' + r.v2 : ''}`;
     const chapter = (b, c) => BIBLE[b][1][c - 1];
-    const verseText = (b, c, v) => BIBLE[b][1][c - 1][v - 1];
+    const missingNote = () => `This verse is not in the ${SHORT}.`;
+    const verseText = (b, c, v) => BIBLE[b][1][c - 1][v - 1] || missingNote();
 
     // Slide payload: plain data, safe to send to the projection window.
     function slideData(r) {
       if (!r) return null;
       const vs = chapter(r.b, r.c), verses = [];
-      for (let v = r.v1; v <= r.v2; v++) verses.push([v, vs[v - 1]]);
-      return { ref: label(r), verses };
+      for (let v = r.v1; v <= r.v2; v++) if (vs[v - 1] || r.v1 === r.v2) verses.push([v, vs[v - 1] || missingNote()]);
+      return { ref: label(r), verses, tr: SHORT };
     }
 
     // Next / previous single verse, crossing chapter and book boundaries. null at the ends.
@@ -132,7 +136,7 @@
       return { b, c, v1: 1, v2: 1 };
     }
 
-    return { BIBLE, NAMES, MAX_RESULTS, findBook, parseRef, searchWords, searchTerms, label, chapter, verseText, slideData, stepVerse, stepChapter };
+    return { BIBLE, SHORT, NAMES, MAX_RESULTS, findBook, parseRef, searchWords, searchTerms, label, chapter, verseText, slideData, stepVerse, stepChapter };
   }
 
   const same = (a, b) => !!(a && b && a.b === b.b && a.c === b.c && a.v1 === b.v1 && a.v2 === b.v2);

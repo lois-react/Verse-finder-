@@ -6,7 +6,7 @@
  *    on an external display (falls back to in-window full screen with one screen).
  *  - Global shortcuts blank / move verses while another app has focus.
  */
-const { app, BrowserWindow, ipcMain, screen, globalShortcut, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, globalShortcut, Menu, shell, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -31,9 +31,58 @@ let preferredDisplayId = null;   // chosen in the Present > Projector screen men
 let lastSlide = null;            // last slide sent to the projector, replayed when it (re)opens
 let shortcutFailures = [];
 
-// ---------- Bible data: read once, at launch ----------
-const bibleJSON = fs.readFileSync(path.join(ROOT, 'data', 'kjv.json'), 'utf8');
-ipcMain.handle('bible:get', () => bibleJSON);
+// ---------- Bible data ----------
+// KJV is read at launch; other versions the first time they are picked. Each is read once
+// and kept in memory. All are public domain and line up verse-for-verse with the KJV.
+const VERSIONS = [
+  { code: 'kjv', short: 'KJV', name: 'King James Version' },
+  { code: 'bsb', short: 'BSB', name: 'Berean Standard Bible' },
+  { code: 'nheb', short: 'NHEB', name: 'New Heart English Bible' },
+  { code: 'asv', short: 'ASV', name: 'American Standard Version' },
+  { code: 'bbe', short: 'BBE', name: 'Bible in Basic English' },
+  { code: 'ylt', short: 'YLT', name: "Young's Literal Translation" },
+  { code: 'darby', short: 'Darby', name: 'Darby Bible' },
+];
+const bibleCache = new Map();
+function readBible(code) {
+  if (!VERSIONS.some(v => v.code === code)) code = 'kjv';
+  if (!bibleCache.has(code)) bibleCache.set(code, fs.readFileSync(path.join(ROOT, 'data', `${code}.json`), 'utf8'));
+  return bibleCache.get(code);
+}
+readBible('kjv');
+ipcMain.handle('bible:versions', () => VERSIONS);
+ipcMain.handle('bible:get', (_e, code) => readBible(code || 'kjv'));
+
+// ---------- songs, slides and notes: JSON files in the app's data folder ----------
+// Mac: ~/Library/Application Support/Verse Finder   Windows: %APPDATA%\Verse Finder
+const STORE_KEYS = new Set(['library', 'notes', 'queue']);
+const storePath = key => path.join(app.getPath('userData'), `${key}.json`);
+ipcMain.handle('store:get', (_e, key) => {
+  if (!STORE_KEYS.has(key)) return null;
+  try { return JSON.parse(fs.readFileSync(storePath(key), 'utf8')); } catch (e) { return null; }
+});
+ipcMain.handle('store:set', (_e, key, value) => {
+  if (!STORE_KEYS.has(key)) return false;
+  const file = storePath(key), tmp = file + '.tmp';
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  // Keep one backup, then write to a temp file and swap, so a crash never leaves a half-written file.
+  try { if (fs.existsSync(file)) fs.copyFileSync(file, file + '.bak'); } catch (e) {}
+  fs.writeFileSync(tmp, JSON.stringify(value));
+  fs.renameSync(tmp, file);
+  return true;
+});
+// "Save as file" for notes and song exports.
+ipcMain.handle('file:save', async (_e, { name, text }) => {
+  const win = operatorWin && !operatorWin.isDestroyed() ? operatorWin : undefined;
+  const ext = path.extname(String(name)).slice(1) || 'txt';
+  const { canceled, filePath } = await dialog.showSaveDialog(win, {
+    defaultPath: path.join(app.getPath('documents'), path.basename(String(name))),
+    filters: [{ name: ext === 'json' ? 'Verse Finder songs' : 'Text', extensions: [ext] }],
+  });
+  if (canceled || !filePath) return null;
+  fs.writeFileSync(filePath, String(text));
+  return path.basename(filePath);
+});
 
 // ---------- displays ----------
 function operatorDisplay() {
@@ -153,6 +202,8 @@ function closeProjector() {
 }
 
 ipcMain.handle('projector:open', () => openProjector());
+// The operator asks once it has loaded, so it never misses the first 'screens' message.
+ipcMain.handle('screens:get', () => screensInfo());
 ipcMain.on('projector:close', () => closeProjector());
 // Single-screen fallback: the operator window itself goes full screen and shows the stage.
 ipcMain.on('operator:fullscreen', (_e, on) => {

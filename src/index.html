@@ -12,21 +12,36 @@
 <div class="app">
   <header>
     <h1>Verse Finder</h1>
-    <span class="tr">King James Version</span>
+    <select class="tr" id="version" aria-label="Bible version"></select>
     <div class="actions">
       <span class="scr" id="screenInfo" title="Present opens the verse full screen on the second screen">Checking screens…</span>
       <button class="btn primary" id="presentBtn">Present</button>
     </div>
   </header>
 
-  <div class="search">
+  <nav class="tabs" role="tablist" aria-label="What to show">
+    <button class="tab on" role="tab" data-go="bible" title="Ctrl+1">Bible</button>
+    <button class="tab" role="tab" data-go="songs" title="Ctrl+2">Songs</button>
+    <button class="tab" role="tab" data-go="slides" title="Ctrl+3">Slides</button>
+    <button class="tab" role="tab" data-go="notes" title="Ctrl+4">Notes</button>
+  </nav>
+
+  <div class="search" data-tab="bible">
     <input id="q" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Type a verse, like jn 3 16" aria-label="Find a verse or search words">
     <div class="status" id="status"></div>
     <div class="chips" id="chips"></div>
   </div>
+  <div class="search" data-tab="songs" id="songsTop" hidden></div>
+  <div class="search" data-tab="slides" id="slidesTop" hidden></div>
+  <div class="search" data-tab="notes" id="notesTop" hidden></div>
 
   <div class="work">
-    <div class="list" id="list"><div class="loading">Loading the Bible…</div></div>
+    <div class="left">
+      <div class="list" id="list" data-tab="bible"><div class="loading">Loading the Bible…</div></div>
+      <div class="list" id="songsList" data-tab="songs" hidden></div>
+      <div class="list" id="slidesList" data-tab="slides" hidden></div>
+      <div class="list" id="notesList" data-tab="notes" hidden></div>
+    </div>
     <aside class="side">
       <div class="screen"><span class="live" id="liveTag">On screen</span><div class="slide" id="preview"></div></div>
       <div class="controls">
@@ -40,6 +55,10 @@
         <button class="sw" data-look="black" aria-label="Black"></button>
         <button class="sw" data-look="paper" aria-label="Paper"></button>
       </div>
+      <section class="queue" aria-labelledby="queueHead">
+        <div class="qhead"><h2 id="queueHead">Queue</h2><button class="btn sm" type="button" id="queueClear" hidden>Clear</button><button class="btn sm primary" type="button" id="queueAdd" title="Add what is in the preview (Q)">+ Queue</button></div>
+        <ol class="qlist" id="queueList"></ol>
+      </section>
       <div class="hint2">While presenting, clicking a verse puts it up straight away. Shift-click a second verse to show a range.</div>
       <div class="hint2" id="globalHint"></div>
     </aside>
@@ -51,10 +70,32 @@
   <div class="qbar" id="qbar" hidden><input id="qin" autocomplete="off" spellcheck="false" aria-label="Go to verse"><span id="qhint"></span></div>
   <div class="shelp" id="shelp">Arrows move by verse.  Shift + arrows change chapter.  Type a verse number to jump.  B blanks.  Esc exits.</div>
 </div>
+<div class="overlay" id="editor" hidden>
+  <form class="dialog" id="editorForm" autocomplete="off" aria-labelledby="edHead">
+    <h2 id="edHead">New song</h2>
+    <label>Title<input type="text" id="edTitle" maxlength="200" placeholder="Amazing Grace"></label>
+    <label id="edCreditWrap">Writer or note (optional)<input type="text" id="edCredit" maxlength="200" placeholder="John Newton"></label>
+    <label>Words
+      <span class="help" id="edHelp">Leave an empty line between verses. Each part becomes one slide. A first line like Chorus or Verse 2 names the part without showing it on screen.</span>
+      <textarea id="edWords" spellcheck="true"></textarea>
+    </label>
+    <div class="row2"><label class="check"><input type="checkbox" id="edShowTitle"> Show the title at the bottom of each slide</label><span class="grow"></span><span class="count" id="edCount"></span></div>
+    <div class="err" id="edErr"></div>
+    <div class="row2">
+      <button type="button" class="btn danger" id="edDelete">Delete</button>
+      <span class="grow"></span>
+      <button type="button" class="btn" id="edCancel">Cancel</button>
+      <button type="submit" class="btn primary" id="edSave">Save</button>
+    </div>
+  </form>
+</div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="shared/bible.js"></script>
+<script src="shared/library.js"></script>
 <script src="shared/slide.js"></script>
+<script src="library-panel.js"></script>
+<script src="notes-panel.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
