@@ -47,7 +47,7 @@ header .actions{ margin-left:auto; display:flex; gap:8px; }
 .chip{ border:1px solid var(--line); background:var(--surface); border-radius:999px; padding:5px 12px; font-size:14px; cursor:pointer; }
 .chip:hover{ border-color:var(--accent); color:var(--accent); }
 
-.work{ display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,460px); gap:28px; margin-top:18px; align-items:start; }
+.work{ display:grid; grid-template-columns:minmax(0,1fr) minmax(340px,520px); gap:28px; margin-top:18px; align-items:start; }
 .list{ background:var(--surface); border:1px solid var(--line); border-radius:14px; max-height:calc(100vh - 300px); overflow:auto; }
 .row{ display:flex; gap:12px; width:100%; text-align:left; border:0; border-left:3px solid transparent; background:transparent; padding:10px 16px 10px 13px; cursor:pointer;
   font-family:Literata, Georgia, serif; font-size:17px; line-height:1.6; border-bottom:1px solid var(--line); }
@@ -187,3 +187,19 @@ select.tr{ font:inherit; font-size:13px; color:var(--ink); background:var(--surf
 .olrow{ display:flex !important; flex-direction:row !important; gap:10px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); font-weight:400 !important; color:var(--ink) !important; font-size:15px !important; cursor:pointer; }
 .olrow:last-child{ border-bottom:0; }
 .olrow b{ display:inline-block; min-width:60px; }
+
+/* Preview and Live monitors */
+.monitors{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.monitor{ min-width:0; }
+.mlabel{ font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin-bottom:6px; display:flex; align-items:center; gap:6px; white-space:nowrap; overflow:hidden; }
+.mhint{ font-weight:500; text-transform:none; letter-spacing:0; overflow:hidden; text-overflow:ellipsis; }
+.monitor .screen{ border-radius:8px; }
+.monitor .live{ top:6px; left:6px; font-size:10px; padding:2px 6px; }
+.live-mon .screen{ outline:2px solid transparent; outline-offset:2px; }
+.live-mon.on .screen{ outline-color:#E5484D; }
+.live-mon .dot{ width:8px; height:8px; border-radius:50%; background:var(--line); }
+.live-mon.on .dot{ background:#E5484D; }
+.live-mon.on .mlabel{ color:#E5484D; }
+.qlive{ padding:3px 8px; font-size:12px; color:#E5484D; border-color:color-mix(in srgb, #E5484D 40%, var(--line)); white-space:nowrap; }
+.qlive:hover{ background:#E5484D; color:#fff; border-color:#E5484D; }
+@media (max-width:1100px){ .monitors{ grid-template-columns:1fr; } }

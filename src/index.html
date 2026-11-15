@@ -43,10 +43,19 @@
       <div class="list" id="notesList" data-tab="notes" hidden></div>
     </div>
     <aside class="side">
-      <div class="screen"><span class="live" id="liveTag">On screen</span><div class="slide" id="preview"></div></div>
+      <div class="monitors">
+        <div class="monitor">
+          <div class="mlabel">Preview <span class="mhint">what you're preparing</span></div>
+          <div class="screen"><span class="live" id="liveTag">On screen</span><div class="slide" id="preview"></div></div>
+        </div>
+        <div class="monitor live-mon" id="liveMonitor">
+          <div class="mlabel"><span class="dot"></span><span id="liveLabel">Live</span> <span class="mhint" id="liveHint">not presenting</span></div>
+          <div class="screen"><div class="slide" id="liveScreen"></div></div>
+        </div>
+      </div>
       <div class="controls">
         <button class="btn" id="prevBtn" title="Previous verse">Previous</button>
-        <button class="btn primary" id="showBtn" title="Enter">Show</button>
+        <button class="btn primary" id="showBtn" title="Put the preview on the screen (Enter)">Go live</button>
         <button class="btn" id="nextBtn" title="Next verse">Next</button>
         <button class="btn" id="blankBtn" title="B">Blank</button>
       </div>
@@ -59,7 +68,7 @@
         <div class="qhead"><h2 id="queueHead">Queue</h2><button class="btn sm" type="button" id="queueClear" hidden>Clear</button><button class="btn sm primary" type="button" id="queueAdd" title="Add what is in the preview (Q)">+ Queue</button></div>
         <ol class="qlist" id="queueList"></ol>
       </section>
-      <div class="hint2">While presenting, clicking a verse puts it up straight away. Shift-click a second verse to show a range.</div>
+      <div class="hint2">Clicking a verse, song or queue item only previews it. <b>Go live</b>, Enter or a double-click puts it on the screen. While live, Next, Previous and the arrow keys move on. Shift-click a second verse to show a range.</div>
       <div class="hint2" id="globalHint"></div>
     </aside>
   </div>

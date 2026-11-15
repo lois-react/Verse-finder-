@@ -193,7 +193,7 @@
       statusEl.textContent = label(sel);
     } else { selIdx = +row.dataset.i; sel = results[selIdx]; }
     markSel();
-    if (!e.shiftKey && (projecting() || e.detail === 2)) show();
+    if (!e.shiftKey && e.detail === 2) show();          // a single click only previews
   });
 
   function move(d) {
@@ -215,9 +215,17 @@
     document.querySelectorAll('.sw').forEach(s => s.classList.toggle('on', s.dataset.look === look));
     renderQueue();
   }
+  // The small "Live" screen on the laptop: exactly what the projector shows.
+  function paintLiveMonitor(data = dataOf(live)) {
+    const on = projecting();
+    VerseSlide.render($('liveScreen'), on ? data : null, { look, blank, idle: on ? 'Nothing live yet' : 'Not presenting' });
+    $('liveMonitor').classList.toggle('on', on && !blank && !!data);
+    $('liveHint').textContent = !on ? 'not presenting' : blank ? 'blanked' : data ? 'on the projector now' : 'nothing on screen';
+  }
   function paintLive() {
     const data = dataOf(live);
     if (stageOpen) VerseSlide.render($('stageSlide'), data, { look, blank });
+    paintLiveMonitor(data);
     api.sendSlide({ data, look, blank });   // projector window (main keeps the latest for when it opens)
     paintPreview();
   }
@@ -278,12 +286,13 @@
     const el = $('queueList');
     queue = queue.filter(x => !isLib(x.ref) || getItem(x.ref.id));
     $('queueClear').hidden = !queue.length;
-    if (!queue.length) { el.innerHTML = '<li class="qempty">Line up verses, songs and slides here before the service. Pick one, then click + Queue (or press Q). Click an item to send it live.</li>'; return; }
+    if (!queue.length) { el.innerHTML = '<li class="qempty">Line up verses, songs and slides here before the service. Pick one, then click + Queue (or press Q). Click an item to preview it, then ▶ Live to put it on the screen.</li>'; return; }
     el.innerHTML = queue.map((x, i) => {
       const onAir = live && (isLib(x.ref) ? isLib(live) && live.id === x.ref.id : sameRef(live, x.ref));
       const kind = isLib(x.ref) ? (getItem(x.ref.id).kind === 'slides' ? 'Slides' : 'Song') : 'Bible';
       return `<li class="qitem${onAir ? ' onair' : ''}" data-q="${x.qid}">
-        <button class="qgo" type="button" title="Send live"><span class="qkind">${kind}</span>${esc(queueLabel(x.ref))}</button>
+        <button class="qgo" type="button" title="Preview (double-click to go live)"><span class="qkind">${kind}</span>${esc(queueLabel(x.ref))}</button>
+        <button class="btn sm qlive" type="button" data-qact="live" title="Put it on the screen">▶ Live</button>
         <button class="icon" type="button" data-qact="up" title="Move up" aria-label="Move up"${i ? '' : ' disabled'}>↑</button>
         <button class="icon" type="button" data-qact="down" title="Move down" aria-label="Move down"${i < queue.length - 1 ? '' : ' disabled'}>↓</button>
         <button class="icon" type="button" data-qact="del" title="Remove from queue" aria-label="Remove from queue">×</button>
@@ -294,6 +303,13 @@
     const li = e.target.closest('.qitem'); if (!li) return;
     const i = queue.findIndex(x => x.qid === li.dataset.q); if (i < 0) return;
     const act = e.target.closest('[data-qact]');
+    const ref = queue[i].ref;
+    // Open it in its own tab (so arrows and Next carry on from there) and preview it.
+    const open = () => {
+      if (isLib(ref)) { switchTab(getItem(ref.id).kind === 'slides' ? 'slides' : 'songs'); panelFor(ref).select(ref); }
+      else { switchTab('bible'); q.value = label(ref); refresh(); }
+    };
+    if (act && act.dataset.qact === 'live') { open(); show(ref); return; }
     if (act) {
       const a = act.dataset.qact;
       if (a === 'del') queue.splice(i, 1);
@@ -301,11 +317,8 @@
       else if (a === 'down' && i < queue.length - 1) [queue[i + 1], queue[i]] = [queue[i], queue[i + 1]];
       saveQueue(); renderQueue(); return;
     }
-    const ref = queue[i].ref;
-    // Open it in its own tab, so arrows and Next carry on from there.
-    if (isLib(ref)) { switchTab(getItem(ref.id).kind === 'slides' ? 'slides' : 'songs'); panelFor(ref).select(ref); }
-    else { switchTab('bible'); q.value = label(ref); refresh(); }
-    show(ref);
+    open();
+    if (e.detail === 2) show(ref);                     // double-click goes live; a single click previews
   });
   $('queueAdd').onclick = () => addToQueue();
   $('queueClear').onclick = () => { queue = []; saveQueue(); renderQueue(); };
@@ -425,7 +438,7 @@
       info.title = 'No second screen found. Present fills this screen; Esc returns here.';
     }
     $('presentBtn').textContent = projecting() ? 'Stop presenting' : 'Present';
-    paintPreview();
+    paintPreview(); paintLiveMonitor();
   }
   function applyScreens(info) {
     if (!info) return;

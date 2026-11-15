@@ -137,7 +137,7 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
     const row = e.target.closest('.row'); if (!row) return;
     if (row.dataset.i != null) { selIdx = +row.dataset.i; openItem(results[selIdx].id); return; }
     secIdx = +row.dataset.s; render(); host.changed();
-    if (host.projecting() || e.detail === 2) host.show();
+    if (e.detail === 2) host.show();                     // a single click only previews
   });
 
   top.addEventListener('click', e => {
