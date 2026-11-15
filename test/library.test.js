@@ -114,3 +114,28 @@ Words=Amazing grace how sweet the sound/nThat saved a wretch like me/tPraise the
   assert.equal(L.importFile('song.USR', usr)[0].title, 'Amazing Grace');
   assert.throws(() => L.importFile('song.doc', 'x'), /SongSelect/);
 });
+
+test('words copied from a lyrics page are tidied', () => {
+  const pasted = '12 Contributors\nHow Great Thou Art Lyrics\n[Verse 1: Choir]\nO Lord my God, when I\n  in awesome wonder\n\n\n\n[Chorus]\nThen sings my soul\nYou might also like\nHow great Thou art\n4Embed';
+  const w = L.cleanLyrics(pasted);
+  assert.equal(w, 'Verse 1\nO Lord my God, when I\nin awesome wonder\n\nChorus\nThen sings my soul\nHow great Thou art');
+  assert.deepEqual(L.parseSections(w).map(s => s.label), ['Verse 1', 'Chorus']);
+});
+
+test('built-in hymn book is clean', () => {
+  const { hymns } = require('../data/hymns.json');
+  assert.ok(hymns.length >= 150, `${hymns.length} hymns`);
+  const titles = new Set();
+  for (const h of hymns) {
+    assert.ok(h.title && !titles.has(h.title.toLowerCase()), `duplicate or empty title ${h.title}`);
+    titles.add(h.title.toLowerCase());
+    const secs = L.parseSections(h.words);
+    assert.ok(secs.length >= 1, h.title);
+    for (const s of secs) {
+      assert.ok(s.label, `${h.title}: every part is labelled`);
+      for (const line of s.text.split('\n')) assert.ok(line.length <= 70 && !/[|\\[\]{}^=<>%$\d]/.test(line), `${h.title}: "${line}"`);
+    }
+  }
+  const ag = hymns.find(h => h.title === 'Amazing Grace');
+  assert.equal(L.parseSections(ag.words)[0].text, 'Amazing grace! How sweet the sound\nThat saved a wretch like me!\nI once was lost, but now am found;\nWas blind, but now I see.');
+});

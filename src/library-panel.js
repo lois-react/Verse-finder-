@@ -34,8 +34,15 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
 
   let mode = 'items', results = [], selIdx = 0, openId = null, secIdx = 0;
 
-  const items = () => host.library.items;
-  const getItem = id => items().find(it => it.id === id) || null;
+  // The church's own songs, plus the built-in hymn book (a hymn the church has its own copy of is hidden).
+  const own = () => host.library.items;
+  const items = () => {
+    const b = kind === 'song' ? (host.builtins || []) : [];
+    if (!b.length) return own();
+    const mine = new Set(own().filter(it => it.kind === 'song').map(it => it.title.toLowerCase()));
+    return own().concat(b.filter(h => !mine.has(h.title.toLowerCase())));
+  };
+  const getItem = id => own().find(it => it.id === id) || (host.builtins || []).find(it => it.id === id) || null;
   const sectionsOf = it => (it ? L.parseSections(it.words) : []);
 
   function current() {
@@ -54,11 +61,13 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
     if (mode === 'open' && !getItem(openId)) mode = 'items';
     if (mode === 'items') {
       search();
-      const total = items().filter(it => it.kind === kind).length;
-      statusEl.textContent = input.value.trim() ? `${results.length} found` : total ? `${total} ${words.one}${total === 1 ? '' : 's'}` : '';
+      const total = own().filter(it => it.kind === kind).length;
+      const hymns = items().filter(it => it.builtin).length;
+      statusEl.textContent = input.value.trim() ? `${results.length} found`
+        : `${total} ${words.one}${total === 1 ? '' : 's'}` + (hymns ? ` and ${hymns} hymns in the hymn book` : '');
       if (!results.length) { list.innerHTML = `<div class="empty">${total ? words.none : words.empty}</div>`; return; }
       list.innerHTML = results.map((it, i) =>
-        `<button class="row${i === selIdx ? ' sel' : ''}" data-i="${i}"><span><span class="vref">${esc(it.title)}</span>${esc(L.firstLine(it))}${it.credit ? `<span class="meta">${esc(it.credit)}</span>` : ''}</span></button>`).join('');
+        `<button class="row${i === selIdx ? ' sel' : ''}" data-i="${i}"><span><span class="vref">${esc(it.title)}</span>${esc(L.firstLine(it))}${it.credit || it.builtin ? `<span class="meta">${it.builtin ? 'Hymn book' + (it.credit ? ' · ' : '') : ''}${esc(it.credit)}</span>` : ''}</span></button>`).join('');
     } else {
       const it = getItem(openId), secs = sectionsOf(it);
       statusEl.textContent = `${it.title} · ${secs.length} slide${secs.length === 1 ? '' : 's'}`;
@@ -144,8 +153,8 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
       onSave(data) {
         const now = Date.now();
         let it;
-        if (item) { it = getItem(item.id); Object.assign(it, data, { updated: now }); }
-        else { it = { id: L.newId(), kind, ...data, updated: now }; items().push(it); }
+        if (item && !item.builtin) { it = getItem(item.id); Object.assign(it, data, { updated: now }); }
+        else { it = { id: L.newId(), kind, ...data, updated: now }; own().push(it); }
         host.saveLibrary();
         input.value = '';
         const n = sectionsOf(it).length;
@@ -154,8 +163,8 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
         host.toast(`Saved ${it.title}.`);
       },
       onDelete() {
-        const i = items().findIndex(x => x.id === item.id);
-        if (i >= 0) items().splice(i, 1);
+        const i = own().findIndex(x => x.id === item.id);
+        if (i >= 0) own().splice(i, 1);
         host.saveLibrary();
         host.removed(item.id);
         mode = 'items'; render('top'); host.changed();
@@ -165,10 +174,10 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
   }
 
   async function exportAll() {
-    const text = JSON.stringify({ app: 'Verse Finder', version: 1, items: items() }, null, 2);
+    const text = JSON.stringify({ app: 'Verse Finder', version: 1, items: own() }, null, 2);
     try {
       const saved = await host.saveFile('Verse Finder songs and slides.json', text);
-      if (saved) host.toast(`Saved ${items().length} songs and slides to ${saved}.`);
+      if (saved) host.toast(`Saved ${own().length} songs and slides to ${saved}.`);
     } catch (e) { host.toast('Could not save the file.'); }
   }
 
@@ -182,7 +191,7 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
       catch (e) { problems.push(e.message); }
     }
     if (incoming.length) {
-      const { items: merged, added, replaced } = L.mergeItems(items(), incoming);
+      const { items: merged, added, replaced } = L.mergeItems(own(), incoming);
       host.library.items = merged;
       host.saveLibrary();
       host.refreshAll();
@@ -201,7 +210,8 @@ window.createLibraryPanel = function createLibraryPanel(opts) {
 };
 
 /* ---------- the song / slides editor (one shared dialog) ---------- */
-window.createEditor = function createEditor() {
+window.createEditor = function createEditor(api) {
+  api = api || {};
   const L = window.VerseLibrary;
   const $ = id => document.getElementById(id);
   const root = $('editor'), form = $('editorForm');
@@ -217,6 +227,28 @@ window.createEditor = function createEditor() {
     ssLink.href = 'https://songselect.ccli.com/search/results?search=' + encodeURIComponent(t);
   }
   title.addEventListener('input', updateLinks);
+
+  // Desktop: a lyrics search window, and a button that pulls in the words highlighted there.
+  if (api.canBrowse) {
+    $('edBrowse').hidden = false;
+    $('edLinks').hidden = true;
+    $('edSearch').addEventListener('click', () => {
+      const t = title.value.trim();
+      if (!t) { err.textContent = 'Type the song title first, so the search knows what to look for.'; title.focus(); return; }
+      err.textContent = '';
+      api.openLyricsSearch(t);
+    });
+    $('edUse').addEventListener('click', async () => {
+      const r = await api.getLyricsSelection();
+      if (r.error === 'closed') { err.textContent = 'Click Search lyrics first. The words come from that window.'; return; }
+      const words = L.cleanLyrics(r.text || '');
+      if (!words) { err.textContent = 'Nothing is highlighted yet. In the lyrics window, drag over the words with your mouse, then click Use highlighted words again.'; return; }
+      err.textContent = '';
+      wordsEl.value = words;
+      updateCount();
+      wordsEl.focus(); wordsEl.setSelectionRange(0, 0); wordsEl.scrollTop = 0;
+    });
+  }
 
   function updateCount() {
     const n = L.parseSections(wordsEl.value).length;
@@ -239,7 +271,7 @@ window.createEditor = function createEditor() {
     wordsEl.value = o.item ? o.item.words : '';
     show.checked = o.item ? !!o.item.showTitle : isSong;
     err.textContent = '';
-    del.hidden = !o.item; del.classList.remove('arm'); del.textContent = 'Delete';
+    del.hidden = !o.item || !!o.item.builtin; del.classList.remove('arm'); del.textContent = 'Delete';
     updateCount(); updateLinks();
     root.hidden = false;
     (o.item ? wordsEl : title).focus();

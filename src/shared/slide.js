@@ -40,6 +40,8 @@
     const rf = document.createElement('div'); rf.className = 'rf';
     rf.textContent = data.ref;
     const tr = document.createElement('span'); tr.textContent = data.tr || 'KJV'; rf.appendChild(tr);
+    // Publisher versions must show their copyright line.
+    if (data.copy) { const cp = document.createElement('div'); cp.className = 'cp'; cp.textContent = data.copy; rf.appendChild(cp); }
     box.appendChild(sc); box.appendChild(rf); el.appendChild(box);
     fit(el);
   }

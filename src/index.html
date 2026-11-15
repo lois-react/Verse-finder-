@@ -75,10 +75,20 @@
     <h2 id="edHead">New song</h2>
     <label>Title<input type="text" id="edTitle" maxlength="200" placeholder="Amazing Grace"></label>
     <label id="edCreditWrap">Writer or note (optional)<input type="text" id="edCredit" maxlength="200" placeholder="John Newton"></label>
-    <div class="find" id="edFind">Need the words? Type the title, then
-      <a id="edWeb" href="https://www.google.com" target="_blank" rel="noopener">search the web</a> or
-      <a id="edSongSelect" href="https://songselect.ccli.com" target="_blank" rel="noopener">open SongSelect</a>,
-      copy the words and paste them below.</div>
+    <div class="find" id="edFind">
+      <div class="browse" id="edBrowse" hidden>
+        <b>Get the words from the web:</b>
+        <ol>
+          <li>Type the title above, then <button type="button" class="btn sm" id="edSearch">Search lyrics</button></li>
+          <li>In the window that opens, click a lyrics page and highlight the words with your mouse.</li>
+          <li><button type="button" class="btn sm primary" id="edUse">Use highlighted words</button></li>
+        </ol>
+      </div>
+      <div id="edLinks">Need the words? Type the title, then
+        <a id="edWeb" href="https://www.google.com" target="_blank" rel="noopener">search the web</a> or
+        <a id="edSongSelect" href="https://songselect.ccli.com" target="_blank" rel="noopener">open SongSelect</a>,
+        copy the words and paste them below.</div>
+    </div>
     <label>Words
       <span class="help" id="edHelp">Leave an empty line between verses. Each part becomes one slide. A first line like Chorus or Verse 2 names the part without showing it on screen.</span>
       <textarea id="edWords" spellcheck="true"></textarea>
@@ -93,13 +103,37 @@
     </div>
   </form>
 </div>
+<div class="overlay" id="onlineDlg" hidden>
+  <div class="dialog" role="dialog" aria-labelledby="olHead">
+    <h2 id="olHead">More Bible versions (NKJV, NIV, AMP…)</h2>
+    <p class="help">These versions belong to publishers. API.Bible lets churches use them for free with a key. They need the internet during the service; the free versions already in the app do not.</p>
+    <div id="olStep1">
+      <ol class="steps">
+        <li>Go to <a href="https://api.bible/sign-up" target="_blank" rel="noopener">api.bible</a> and sign up for the free plan.</li>
+        <li>Create an app (any name, for example your church's name) and copy its <b>API key</b>.</li>
+        <li>Paste the key here:</li>
+      </ol>
+      <div class="row2"><input type="text" id="olKey" class="grow" placeholder="Paste your API.Bible key" autocomplete="off" spellcheck="false" aria-label="API.Bible key"><button type="button" class="btn primary" id="olCheck">Check key</button></div>
+    </div>
+    <div id="olStep2" hidden>
+      <p class="help">Tick the versions you want. The free plan includes up to 3 publisher versions; if one you tick does not load, your plan does not include it.</p>
+      <div class="row2"><input type="text" id="olFilter" class="grow" placeholder="Find a version, like NKJV" autocomplete="off" aria-label="Find a version"><span class="count" id="olCount"></span></div>
+      <div class="ollist" id="olList"></div>
+      <div class="row2"><button type="button" class="btn sm" id="olChangeKey">Change key</button><button type="button" class="btn sm danger" id="olRemove">Remove key</button><span class="grow"></span><button type="button" class="btn primary" id="olSave">Save</button></div>
+    </div>
+    <div class="err" id="olErr"></div>
+    <div class="row2"><span class="grow"></span><button type="button" class="btn" data-close>Close</button></div>
+  </div>
+</div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="shared/bible.js"></script>
+<script src="shared/online-bible.js"></script>
 <script src="shared/library.js"></script>
 <script src="shared/slide.js"></script>
 <script src="library-panel.js"></script>
 <script src="notes-panel.js"></script>
+<script src="online-dialog.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

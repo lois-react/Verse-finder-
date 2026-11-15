@@ -6,7 +6,7 @@
  *    on an external display (falls back to in-window full screen with one screen).
  *  - Global shortcuts blank / move verses while another app has focus.
  */
-const { app, BrowserWindow, ipcMain, screen, globalShortcut, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, globalShortcut, Menu, shell, dialog, session, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -51,6 +51,12 @@ function readBible(code) {
 }
 readBible('kjv');
 ipcMain.handle('bible:versions', () => VERSIONS);
+// Built-in hymn book (Open Hymnal Project, public domain), read when first asked for.
+let hymnsCache = null;
+ipcMain.handle('hymns:get', () => {
+  if (!hymnsCache) { try { hymnsCache = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'hymns.json'), 'utf8')); } catch (e) { hymnsCache = { hymns: [] }; } }
+  return hymnsCache;
+});
 ipcMain.handle('bible:get', (_e, code) => readBible(code || 'kjv'));
 
 // ---------- songs, slides and notes: JSON files in the app's data folder ----------
@@ -72,6 +78,134 @@ ipcMain.handle('store:set', (_e, key, value) => {
   return true;
 });
 // "Save as file" for notes and song exports.
+// ---------- online versions (API.Bible) ----------
+// Licensed versions such as NKJV, NIV and AMP come from API.Bible with the church's own free key.
+// Publishers don't allow storing the whole text, so chapters are fetched when needed and kept
+// only in memory. The key stays in this process and is saved in the app's data folder.
+const API_BASES = ['https://rest.api.bible/v1', 'https://api.scripture.api.bible/v1'];
+const onlinePath = () => path.join(app.getPath('userData'), 'apibible.json');
+function readOnline() { try { return JSON.parse(fs.readFileSync(onlinePath(), 'utf8')); } catch (e) { return { key: '', versions: [] }; } }
+function writeOnline(o) { fs.mkdirSync(path.dirname(onlinePath()), { recursive: true }); fs.writeFileSync(onlinePath(), JSON.stringify(o)); }
+let workingBase = null;
+async function apiGet(key, pathAndQuery) {
+  const bases = workingBase ? [workingBase] : API_BASES;
+  let lastErr = null;
+  for (const base of bases) {
+    try {
+      const res = await net.fetch(base + pathAndQuery, { headers: { 'api-key': key, accept: 'application/json' }, signal: AbortSignal.timeout(12000) });
+      if (res.status === 401 || res.status === 403) { const e = new Error('key'); e.code = 'key'; throw e; }
+      if (!res.ok) { lastErr = new Error('HTTP ' + res.status); continue; }
+      workingBase = base;
+      return await res.json();
+    } catch (e) {
+      if (e.code === 'key') throw e;
+      lastErr = e;
+    }
+  }
+  const e = new Error('offline'); e.code = 'offline'; e.cause = lastErr; throw e;
+}
+const errorOf = e => ({ error: e.code === 'key' ? 'key' : 'offline' });
+async function listBibles(key) {
+  const j = await apiGet(key, '/bibles?language=eng');
+  return (j.data || []).map(b => ({ id: b.id, short: b.abbreviationLocal || b.abbreviation || '', name: b.nameLocal || b.name || '' }))
+    .filter(b => b.id && b.name)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+// Fair-use reporting that API.Bible asks every app to do when it shows its text.
+let fumsWin = null;
+const fumsIds = { d: Math.random().toString(36).slice(2), s: Math.random().toString(36).slice(2) };
+function reportUse(meta) {
+  if (!meta) return;
+  try {
+    if (meta.fumsToken) net.fetch(`https://fums.api.bible/f3?t=${encodeURIComponent(meta.fumsToken)}&dId=${fumsIds.d}&sId=${fumsIds.s}`).catch(() => {});
+    if (meta.fumsJsInclude && meta.fumsJs) {
+      if (!fumsWin || fumsWin.isDestroyed()) {
+        fumsWin = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, session: session.fromPartition('apibible-fums') } });
+        fumsWin.loadURL('about:blank');
+      }
+      const src = /^https?:/.test(meta.fumsJsInclude) ? meta.fumsJsInclude : 'https://' + meta.fumsJsInclude;
+      const code = `(() => { const s = document.createElement('script'); s.src = ${JSON.stringify(src)}; s.onload = () => { try { ${meta.fumsJs} } catch (e) {} }; document.head.appendChild(s); })()`;
+      fumsWin.webContents.executeJavaScript(code).catch(() => {});
+    }
+  } catch (e) {}
+}
+ipcMain.handle('online:status', () => { const o = readOnline(); return { hasKey: !!o.key, versions: o.versions || [] }; });
+ipcMain.handle('online:setKey', async (_e, key) => {
+  key = String(key || '').trim();
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(key)) return { error: 'format' };
+  try {
+    const bibles = await listBibles(key);
+    const o = readOnline(); o.key = key; writeOnline(o);
+    return { bibles };
+  } catch (e) { return errorOf(e); }
+});
+ipcMain.handle('online:bibles', async () => {
+  const o = readOnline(); if (!o.key) return { error: 'nokey' };
+  try { return { bibles: await listBibles(o.key) }; } catch (e) { return errorOf(e); }
+});
+ipcMain.handle('online:setVersions', (_e, versions) => {
+  const o = readOnline();
+  o.versions = (Array.isArray(versions) ? versions : []).slice(0, 10)
+    .map(v => ({ id: String(v.id), short: String(v.short || '').slice(0, 20), name: String(v.name || '').slice(0, 120) }));
+  writeOnline(o);
+  return o.versions;
+});
+ipcMain.handle('online:removeKey', () => { writeOnline({ key: '', versions: [] }); return true; });
+ipcMain.handle('online:chapter', async (_e, bibleId, chapterId) => {
+  const o = readOnline(); if (!o.key) return { error: 'nokey' };
+  if (!/^[\w-]+$/.test(bibleId) || !/^[0-9A-Z]{3}\.\d{1,3}$/.test(chapterId)) return { error: 'bad' };
+  try {
+    const j = await apiGet(o.key, `/bibles/${bibleId}/chapters/${chapterId}?content-type=text&include-notes=false&include-titles=false&include-chapter-numbers=false&include-verse-numbers=true&include-verse-spans=false`);
+    reportUse(j.meta);
+    const d = j.data || {};
+    return { content: String(d.content || ''), copyright: String(d.copyright || '').trim() };
+  } catch (e) { return errorOf(e); }
+});
+
+// ---------- lyrics search window ----------
+// A plain browser window for finding song words. The operator highlights the words on a lyrics
+// page and the song editor pulls in the highlighted text (the same as copy and paste).
+let lyricsWin = null;
+function lyricsSession() {
+  const ses = session.fromPartition('persist:lyrics');   // kept apart from the app's own data
+  ses.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  return ses;
+}
+ipcMain.handle('lyrics:open', (_e, query) => {
+  const url = 'https://www.google.com/search?q=' + encodeURIComponent(String(query || '').slice(0, 200) + ' lyrics');
+  if (lyricsWin && !lyricsWin.isDestroyed()) { lyricsWin.loadURL(url); lyricsWin.show(); lyricsWin.focus(); return true; }
+  const op = operatorWin && !operatorWin.isDestroyed() ? operatorWin.getBounds() : screen.getPrimaryDisplay().workArea;
+  const wa = screen.getDisplayMatching(op).workArea;
+  const width = Math.min(900, Math.round(wa.width * 0.55)), height = Math.min(900, wa.height - 40);
+  lyricsWin = new BrowserWindow({
+    x: wa.x + wa.width - width - 10, y: wa.y + 20, width, height,
+    title: 'Find the words – Verse Finder', autoHideMenuBar: true,
+    webPreferences: { session: lyricsSession(), sandbox: true, contextIsolation: true, nodeIntegration: false },
+  });
+  // Links that open a new tab open in this same window instead.
+  lyricsWin.webContents.setWindowOpenHandler(({ url: u }) => { if (/^https?:/.test(u)) lyricsWin.loadURL(u); return { action: 'deny' }; });
+  // Back / forward with Alt+arrows (or ⌘[ and ⌘] on a Mac).
+  lyricsWin.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    const nav = lyricsWin.webContents.navigationHistory;
+    const back = (input.alt && input.key === 'ArrowLeft') || (input.meta && input.key === '[');
+    const fwd = (input.alt && input.key === 'ArrowRight') || (input.meta && input.key === ']');
+    if (back && nav.canGoBack()) { nav.goBack(); e.preventDefault(); }
+    else if (fwd && nav.canGoForward()) { nav.goForward(); e.preventDefault(); }
+  });
+  lyricsWin.on('closed', () => { lyricsWin = null; });
+  lyricsWin.loadURL(url);
+  return true;
+});
+// The text highlighted in the lyrics window.
+ipcMain.handle('lyrics:selection', async () => {
+  if (!lyricsWin || lyricsWin.isDestroyed()) return { error: 'closed' };
+  try {
+    const text = await lyricsWin.webContents.executeJavaScript('String(window.getSelection ? window.getSelection() : "")', true);
+    return { text: String(text || '').slice(0, 20000), title: lyricsWin.webContents.getTitle() };
+  } catch (e) { return { error: 'failed' }; }
+});
+
 ipcMain.handle('file:save', async (_e, { name, text }) => {
   const win = operatorWin && !operatorWin.isDestroyed() ? operatorWin : undefined;
   const ext = path.extname(String(name)).slice(1) || 'txt';
@@ -145,6 +279,7 @@ function createOperator() {
   operatorWin.on('closed', () => {
     operatorWin = null;
     closeProjector();
+    if (lyricsWin && !lyricsWin.isDestroyed()) lyricsWin.close();
     app.quit();
   });
 }

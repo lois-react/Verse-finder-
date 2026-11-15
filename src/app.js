@@ -20,21 +20,36 @@
 
   // Bible versions: all share the KJV's book names and verse numbering, so a reference means
   // the same verse in every version. The chosen version loads first; others when picked.
-  const VERSIONS = (api.getVersions && await api.getVersions()) || [{ code: 'kjv', short: 'KJV', name: 'King James Version' }];
+  const OFFLINE = (api.getVersions && await api.getVersions()) || [{ code: 'kjv', short: 'KJV', name: 'King James Version' }];
+  // Publisher versions (NKJV, NIV…) from API.Bible, if the church has added a key.
+  const onlineToVersion = v => ({ code: 'api:' + v.id, id: v.id, short: v.short || v.name, name: v.name, online: true });
+  let VERSIONS = OFFLINE.slice();
+  if (api.online) { try { VERSIONS = OFFLINE.concat(((await api.online.status()).versions || []).map(onlineToVersion)); } catch (e) {} }
   let versionCode = load('vf-version', 'kjv');
   if (!VERSIONS.some(v => v.code === versionCode)) versionCode = 'kjv';
   const engines = new Map();
   async function engineFor(code) {
     if (!engines.has(code)) {
       const v = VERSIONS.find(x => x.code === code);
-      engines.set(code, createBible(JSON.parse(await api.getBible(code)), { short: v.short }));
+      if (!v) throw new Error('unknown version');
+      if (v.online) {
+        const kjv = await engineFor('kjv');
+        engines.set(code, window.VerseOnline.createOnlineEngine(kjv, v, (id, ch) => api.online.chapter(id, ch), (b, c) => onChapterLoaded(code, b, c)));
+      } else {
+        engines.set(code, createBible(JSON.parse(await api.getBible(code)), { short: v.short }));
+      }
     }
     return engines.get(code);
   }
-  const [firstEngine, libStore, notesStore, queueStore] = await Promise.all([
+  const [firstEngine, libStore, notesStore, queueStore, hymnData] = await Promise.all([
     engineFor(versionCode).catch(() => { versionCode = 'kjv'; return engineFor('kjv'); }),
     api.storeGet('library'), api.storeGet('notes'), api.storeGet('queue'),
+    api.getHymns ? api.getHymns().catch(() => null) : null,
   ]);
+  // Built-in hymn book (public domain, read-only). Editing one saves the church's own copy.
+  const builtins = (hymnData && Array.isArray(hymnData.hymns) ? hymnData.hymns : []).map((h, i) => ({
+    id: 'hymn-' + i, kind: 'song', title: h.title, credit: h.credit || '', words: h.words, showTitle: true, builtin: true, updated: 0,
+  }));
   let bible, BIBLE, NAMES, parseRef, searchWords, searchTerms, label, slideData, MAX_RESULTS;
   function useEngine(e) { bible = e; ({ BIBLE, NAMES, parseRef, searchWords, searchTerms, label, slideData, MAX_RESULTS } = e); }
   useEngine(firstEngine);
@@ -53,7 +68,7 @@
 
   // ---------- refs ----------
   const isLib = r => !!(r && r.id != null);
-  const getItem = id => library.items.find(it => it.id === id) || null;
+  const getItem = id => library.items.find(it => it.id === id) || builtins.find(it => it.id === id) || null;
   const sectionsOf = id => { const it = getItem(id); return it ? L.parseSections(it.words) : []; };
   function dataOf(r) {
     if (!r) return null;
@@ -112,6 +127,7 @@
     if (r && r.err) { mode = 'error'; sel = null; statusEl.textContent = r.err; statusEl.classList.add('err'); list.innerHTML = ''; paintPreview(); return; }
     if (r) {
       mode = 'ref'; chapterRef = { b: r.b, c: r.c };
+      if (bible.retry) bible.retry(r.b, r.c);          // online version: start loading this chapter now
       sel = { b: r.b, c: r.c, v1: r.v1, v2: r.v2 };
       statusEl.textContent = r.chapterOnly ? `${NAMES[r.b]} ${r.c}` : label(sel);
       renderList(r.chapterOnly ? 'top' : 'sel');
@@ -119,6 +135,7 @@
       if (text.replace(/["“”]/g, '').length < 3) { mode = 'error'; sel = null; list.innerHTML = ''; statusEl.textContent = 'Keep typing…'; paintPreview(); return; }
       mode = 'search'; results = searchWords(text); selIdx = 0; sel = results[0] || null;
       statusEl.textContent = results.length ? `${results.length >= MAX_RESULTS ? MAX_RESULTS + '+' : results.length} verse${results.length === 1 ? '' : 's'} with those words` : 'No verse matches those words. Try a reference like rom 8 28.';
+      if (results.length && bible.searchNote) statusEl.textContent += ' · ' + bible.searchNote;
       renderList('top');
     }
     paintPreview();
@@ -142,7 +159,7 @@
       const terms = searchTerms(q.value).map(w => esc(w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
       const re = terms.length ? new RegExp('(' + terms.join('|') + ')', 'gi') : null;
       results.forEach((r, i) => {
-        const t = esc(BIBLE[r.b][1][r.c - 1][r.v1 - 1]);
+        const t = esc((bible.online ? engines.get('kjv').BIBLE : BIBLE)[r.b][1][r.c - 1][r.v1 - 1]);
         html += `<button class="row${i === selIdx ? ' sel' : ''}" data-i="${i}"><span><span class="vref">${label(r)}</span>${re ? t.replace(re, '<mark>$1</mark>') : t}</span></button>`;
       });
     }
@@ -211,6 +228,7 @@
       if (it && it.kind === 'song') notes.logShown({ kind: 'song', id: it.id, text: it.title });
       return;
     }
+    if (bible.online && bible.status(r.b, r.c) !== 'ok') { notes.logShown({ kind: 'verse', b: r.b, c: r.c, v1: r.v1, v2: r.v2, text: label(r) + ` (${bible.SHORT})`, detail: '', rangeLabel: x => label(x) + ` (${bible.SHORT})`, rangeText: () => '' }); return; }
     const verseText = x => { const parts = []; for (let v = x.v1; v <= x.v2; v++) parts.push(bible.verseText(x.b, x.c, v)); const t = parts.join(' '); return t.length > 400 ? t.slice(0, 397) + '…' : t; };
     const withTr = x => label(x) + (bible.SHORT === 'KJV' ? '' : ` (${bible.SHORT})`);
     notes.logShown({ kind: 'verse', b: r.b, c: r.c, v1: r.v1, v2: r.v2, text: withTr(r), detail: verseText(r), rangeLabel: withTr, rangeText: verseText });
@@ -219,6 +237,7 @@
   function show(r = current()) {
     if (!r || !dataOf(r)) return;
     live = { ...r }; blank = false;
+    if (!isLib(r) && bible.retry) bible.retry(r.b, r.c);
     if (!isLib(r)) { const k = label(r); recents = [k, ...recents.filter(x => x !== k)].slice(0, 8); save('vf-recents', recents); }
     logShown(live);
     if (!projecting()) startPresenting();
@@ -496,7 +515,7 @@
   });
   const typing = el => !!(el && el.matches && el.matches('input, textarea, select, [contenteditable="true"]'));
   document.addEventListener('keydown', e => {
-    if (editor.isOpen()) return;
+    if (editor.isOpen() || (onlineDlg && onlineDlg.isOpen())) return;
     if (stageOpen) { if (!quickOpen && !e.metaKey && !e.ctrlKey && !e.altKey && stageKey(e.key, e.shiftKey, false)) e.preventDefault(); return; }
     // Ctrl+1…4 (⌘1…4 on a Mac) switch tabs.
     if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[1-4]$/.test(e.key)) { switchTab(TABS[+e.key - 1]); focusTab(); e.preventDefault(); return; }
@@ -523,9 +542,33 @@
 
   // ---------- Bible version picker ----------
   const vSel = $('version');
-  vSel.innerHTML = VERSIONS.map(v => `<option value="${v.code}"${v.code === versionCode ? ' selected' : ''}>${esc(v.name)} (${esc(v.short)})</option>`).join('');
+  function renderVersions() {
+    const opt = v => `<option value="${esc(v.code)}"${v.code === versionCode ? ' selected' : ''}>${esc(v.name)} (${esc(v.short)})${v.online ? ' · online' : ''}</option>`;
+    vSel.innerHTML = VERSIONS.filter(v => !v.online).map(opt).join('')
+      + (VERSIONS.some(v => v.online) ? `<optgroup label="Online (needs internet)">${VERSIONS.filter(v => v.online).map(opt).join('')}</optgroup>` : '')
+      + (api.online ? '<option value="__more">More versions (NKJV, NIV, AMP…)…</option>' : '');
+  }
+  renderVersions();
+  const onlineDlg = api.online ? window.createOnlineDialog({
+    api, toast,
+    onChanged(list) {
+      VERSIONS = OFFLINE.concat(list.map(onlineToVersion));
+      for (const k of [...engines.keys()]) if (k.startsWith('api:') && !VERSIONS.some(v => v.code === k)) engines.delete(k);
+      if (!VERSIONS.some(v => v.code === versionCode)) { versionCode = 'kjv'; save('vf-version', 'kjv'); useEngine(engines.get('kjv')); refresh(); paintLive(); }
+      renderVersions();
+    },
+  }) : null;
+  // An online chapter arrived (or failed): redraw whatever shows it.
+  let keyWarned = false;
+  function onChapterLoaded(code, b, c) {
+    if (code !== versionCode) return;
+    if (bible.status && bible.status(b, c) === 'key' && !keyWarned) { keyWarned = true; toast(`The ${bible.SHORT} did not load. Your API.Bible plan may not include it; choose another in More versions.`); }
+    if (tab === 'bible' && mode === 'ref' && chapterRef && chapterRef.b === b && chapterRef.c === c) renderList();
+    if (live && !isLib(live) && live.b === b && live.c === c) paintLive(); else paintPreview();
+  }
   vSel.addEventListener('change', async () => {
     const code = vSel.value;
+    if (code === '__more') { vSel.value = versionCode; onlineDlg.open(); return; }
     vSel.disabled = true;
     try {
       useEngine(await engineFor(code));
@@ -538,9 +581,9 @@
   });
 
   // ---------- panels ----------
-  editor = window.createEditor();
+  editor = window.createEditor(api);
   const host = {
-    library, saveLibrary, notes: notesData, saveNotes, editor, toast, copyText,
+    library, builtins, saveLibrary, notes: notesData, saveNotes, editor, toast, copyText,
     canSaveFile: !!api.canSaveFile,
     saveFile: (name, text) => api.saveFile(name, text),
     show: r => show(r),

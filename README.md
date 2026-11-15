@@ -5,8 +5,8 @@ A church projection app for Mac and Windows: Bible verses in seven versions, son
 ## Tabs
 
 - **Bible**: type a reference or search words (below). Pick the version at the top left.
-- **Songs**: save songs once (title and words), then put them up verse by verse. Leave an empty line between verses; a first line like `Chorus` or `Verse 2` names the part without projecting it. Two public-domain hymns are included as examples.
-  - **Getting the words:** in the song editor, type the title and click **search the web** or **open SongSelect**, copy the words and paste them in. If the church has a CCLI licence, download songs from SongSelect (Lyrics .txt or .usr) and use **Import**; several files at once is fine. Title, writers and the CCLI song number come in automatically. Most modern worship songs are copyrighted: project them under the church's CCLI licence.
+- **Songs**: a built-in **hymn book** of 172 public-domain hymns (from the [Open Hymnal Project](http://openhymnal.org/)), plus the church's own songs. Search by title or any line. Leave an empty line between verses; a first line like `Chorus` or `Verse 2` names the part without projecting it. Editing a hymn saves the church's own copy.
+  - **Getting the words:** in the song editor, type the title and click **Search lyrics**. A browser window opens; open a lyrics page, highlight the words, and click **Use highlighted words**. They come in tidied and split into parts. If the church has a CCLI licence, download songs from SongSelect (Lyrics .txt or .usr) and use **Import**; several files at once is fine. Title, writers and the CCLI song number come in automatically. Most modern worship songs are copyrighted: project them under the church's CCLI licence.
 - **Slides**: anything else, such as a welcome message, announcements or the list of names for testimonies. An empty line starts a new slide.
 - **Notes**: type notes during the service and click ☆ to highlight the preacher's key points. Verses and songs you put on screen are added automatically. **Copy notes** gives a tidy summary to paste into WhatsApp or email; **Save as file** saves it as a text file.
 
@@ -30,7 +30,15 @@ All seven are in the public domain, so the church may project them freely:
 
 Every version uses the KJV's verse numbering, so `jn 3 16` is the same verse in all of them. A few modern versions leave out some verses (for example Acts 8:37); the slide then says so. Texts come from [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases) and are converted with `scripts/convert-bible.js`.
 
-Versions such as the NIV, NKJV, ESV, NLT and Amplified are owned by publishers and cannot be included without their permission.
+### Publisher versions (NKJV, NIV, AMP…) through API.Bible
+
+Versions owned by publishers can't be built in, but [API.Bible](https://api.bible) lets churches use many of them free with a key (the free plan allows up to 3 publisher versions and 5,000 chapter loads a month, non-commercial):
+
+1. Sign up at api.bible, create an app and copy its API key.
+2. In Verse Finder, open the version list and choose **More versions (NKJV, NIV, AMP…)**.
+3. Paste the key, click **Check key**, tick the versions and click **Save**.
+
+These versions need the internet during the service. Chapters load when you type the reference (about a second) and are kept in memory only, as the publishers require; the slide shows the publisher's copyright line. Word search finds verses using the KJV wording and shows them in the chosen version. The key is stored on the computer in the app's data folder (`apibible.json`).
 
 ## Using it
 
@@ -114,6 +122,8 @@ main/preload.js        Safe bridge between the windows and the main process
 src/index.html, app.*  Operator window (search, list, preview, controls)
 src/library-panel.js   Songs and Slides tabs, and the song editor
 src/notes-panel.js     Notes tab
+src/online-dialog.js   "More versions" window (API.Bible key and version choice)
+src/shared/online-bible.js  Versions loaded from API.Bible, chapter by chapter
 src/projector.*        Projector window (just the slide)
 src/shared/bible.js    Reference parser, word search, verse/chapter stepping (also used by the tests)
 src/shared/library.js  Splitting words into slides, song search, notes summary (also used by the tests)
@@ -121,6 +131,7 @@ src/shared/slide.*     Slide drawing and text fitting, shared by preview, projec
 src/fonts/             Figtree and Literata (SIL Open Font License)
 test/*.test.js         Parser, versions, songs and notes tests
 scripts/convert-bible.js  Converts a downloaded Bible into the app's format
+scripts/convert-hymns.js  Builds data/hymns.json from the Open Hymnal Project
 build/icon.png         App icon
 ```
 

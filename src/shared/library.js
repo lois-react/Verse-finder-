@@ -110,6 +110,22 @@
       }));
   }
 
+  // Tidy words copied from a lyrics web page: drop site clutter, keep one empty line between parts.
+  const JUNK_RE = /^(\d+\s*)?embed$|^you might also like$|^\d+\s+contributors?|^see .* live$|^get tickets as low as|^translations?$|lyrics$/i;
+  function cleanLyrics(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ').split('\n').map(l => l.replace(/\s+/g, ' ').trim());
+    const out = [];
+    for (const l of lines) {
+      if (JUNK_RE.test(l)) continue;
+      const label = l.match(/^\[([^\]]{1,40})\]$/);           // "[Chorus]" → "Chorus" on its own line, starting a new part
+      if (label) { if (out.length && out[out.length - 1] !== '') out.push(''); out.push(label[1].replace(/:.*$/, '').trim()); continue; }
+      if (!l) { if (out.length && out[out.length - 1] !== '') out.push(''); continue; }
+      out.push(l);
+    }
+    while (out.length && out[out.length - 1] === '') out.pop();
+    return out.join('\n');
+  }
+
   // ---------- SongSelect (CCLI) files ----------
   // Churches with a CCLI licence download songs from SongSelect as .txt (lyrics) or .usr files.
   function songFromParts(title, words, authors, ccli, copyright) {
@@ -252,5 +268,5 @@ Testimonies
     ];
   }
 
-  return { newId, parseSongSelectText, parseUsr, importFile, parseSections, sectionLabel, searchItems, firstLine, dayKey, timeOf, longDate, summaryText, importItems, mergeItems, sampleItems };
+  return { newId, cleanLyrics, parseSongSelectText, parseUsr, importFile, parseSections, sectionLabel, searchItems, firstLine, dayKey, timeOf, longDate, summaryText, importItems, mergeItems, sampleItems };
 });
